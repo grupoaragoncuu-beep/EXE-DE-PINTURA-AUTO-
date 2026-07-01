@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sistema de Cálculo 3D - Versión Final</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    body { font-family: 'Inter', sans-serif; overflow: hidden; background: #0f172a; }
+    
+    /* Animaciones y Utilidades */
+    .fade-out { opacity: 0; pointer-events: none; transition: opacity 0.5s ease; }
+    .fade-in { opacity: 1; pointer-events: auto; transition: opacity 0.5s ease; }
+    
+    .loader {
+      border: 3px solid #e2e8f0; border-top: 3px solid #3b82f6;
+      border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.90);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+    }
+
+    .btn-mode { transition: all 0.2s; border: 1px solid transparent; opacity: 0.6; }
+    .btn-mode:hover { opacity: 1; }
+    .btn-mode.active.ext { background: #2563eb; color: white; opacity: 1; box-shadow: 0 0 15px rgba(37, 99, 235, 0.5); border-color: #60a5fa; }
+    .btn-mode.active.int { background: #dc2626; color: white; opacity: 1; box-shadow: 0 0 15px rgba(220, 38, 38, 0.5); border-color: #f87171; }
+    
+    .btn-action {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      transition: transform 0.1s, filter 0.2s;
+    }
+    .btn-action:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-action:active { transform: scale(0.98); }
+
+    .drag-active { border-color: #3b82f6 !important; background-color: #eff6ff !important; transform: scale(1.02); }
+  </style>
+</head>
+
+<body class="h-screen w-full relative bg-slate-50">
+
+  <div id="name-modal" class="hidden absolute inset-0 z-[100] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm transition-opacity duration-300">
+    <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-md text-center transform scale-100 transition-transform">
+      <div class="w-12 h-12 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4"><i class="fa-solid fa-tag text-xl"></i></div>
+      <h3 class="text-xl font-extrabold text-slate-800 mb-2">Identificar Pieza</h3>
+      <input type="text" id="tank-name-input" class="w-full border-2 border-slate-200 rounded-xl p-4 text-lg font-bold text-center text-slate-700 focus:border-blue-500 outline-none mb-6 uppercase" placeholder="EJ: TANK-001-A">
+      <button onclick="confirmTankName()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2">CONTINUAR <i class="fa-solid fa-arrow-right"></i></button>
+    </div>
+  </div>
+
+  <div id="landing-view" class="absolute inset-0 z-50 flex w-full h-full bg-slate-50 transition-opacity duration-700">
+    
+    <div class="hidden md:flex md:w-1/2 bg-gradient-to-br from-slate-950 via-blue-950 to-blue-900 text-white flex-col justify-center px-14 relative overflow-hidden">
+      <div class="absolute top-0 left-0 w-full h-full opacity-10 pointer-events-none mix-blend-overlay">
+         <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+            <path fill="#FFFFFF" d="M44.7,-76.4C58.9,-69.2,71.8,-59.1,81.6,-46.6C91.4,-34.1,98.1,-19.2,95.8,-5.3C93.5,8.6,82.2,21.5,70.9,32.3C59.6,43.1,48.3,51.8,36.4,58.8C24.5,65.8,12,71.1,-1.2,73.2C-14.4,75.3,-30.9,74.2,-45.3,67.6C-59.7,61,-72,48.9,-80.4,34.5C-88.8,20.1,-93.3,3.4,-89.6,-11.2C-85.9,-25.8,-74,-38.3,-61.4,-46.3C-48.8,-54.3,-35.5,-57.8,-22.8,-66C-10.1,-74.2,2,-87.1,15.8,-88.4C29.6,-89.7,45.1,-79.4,44.7,-76.4Z" transform="translate(100 100)" />
+         </svg>
+      </div>
+
+      <div class="relative z-10">
+        <div class="flex items-center gap-3 mb-8">
+          <div class="w-10 h-10 bg-blue-400/20 border-2 border-blue-400 rounded-xl backdrop-blur-sm flex items-center justify-center">
+            <i class="fa-solid fa-layer-group text-blue-300"></i>
+          </div>
+          <span class="text-xs font-bold tracking-[0.2em] uppercase text-blue-200">Ingeniería de Costos</span>
+        </div>
+        <h1 class="text-5xl font-extrabold mb-6 leading-tight tracking-tight drop-shadow-xl">
+          Calculadora de<br>Superficies 3D
+        </h1>
+        
+        <div id="mix-indicator" class="hidden mt-4 bg-yellow-500/20 border border-yellow-400 p-3 rounded-lg text-yellow-200 text-sm font-bold animate-bounce max-w-sm">
+           <i class="fa-solid fa-layer-group"></i> MODO MEZCLA ACTIVO <br>
+           <span class="font-normal text-xs text-white">Piezas listas para sumar: <span id="mix-count">0</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="w-full md:w-1/2 flex items-center justify-center p-8 bg-slate-50">
+      <div class="w-full max-w-md bg-white p-10 rounded-[2rem] shadow-2xl shadow-slate-200 border border-white relative transition-all" id="drop-area">
+        
+        <div class="text-center mb-8">
+          <h2 class="text-2xl font-extrabold text-slate-900">Cargar Modelo</h2>
+          <p class="text-sm text-slate-500 mt-2">Arrastra tu archivo STL o haz clic abajo.</p>
+        </div>
+
+        <div class="relative group cursor-pointer" onclick="document.getElementById('fileInput').click()">
+          <input type="file" id="fileInput" accept=".stl" class="hidden">
+          
+          <div id="drop-zone" class="w-full py-12 bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl text-center group-hover:border-blue-500 group-hover:bg-blue-50 transition-all flex flex-col items-center justify-center">
+            <div class="w-16 h-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+              <i class="fa-solid fa-cloud-arrow-up text-2xl"></i>
+            </div>
+            <span class="text-sm font-bold text-slate-700">Haz clic o arrastra aquí</span>
+            <span class="text-xs text-slate-400 mt-1">Archivos .STL soportados</span>
+          </div>
+        </div>
+
+        <div id="loading-ui" class="hidden mt-6 flex items-center justify-center gap-3 p-4 bg-blue-50 text-blue-800 rounded-xl border border-blue-100 animate-pulse">
+           <div class="loader"></div>
+           <span class="font-bold text-xs tracking-wider">PROCESANDO MALLA...</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <div id="viewer-view" class="absolute inset-0 w-full h-full opacity-0 pointer-events-none transition-opacity duration-700 bg-slate-900">
+    
+    <div id="canvas-container" class="w-full h-full cursor-crosshair"></div>
+
+    <div class="absolute top-5 left-5 w-80 glass-panel rounded-2xl p-5 text-white z-50 max-h-[95vh] overflow-y-auto">
+      
+      <div class="flex justify-between items-center mb-5 pb-3 border-b border-slate-600">
+        <div class="flex flex-col">
+            <h3 class="font-bold text-[10px] uppercase text-slate-400">Pieza Actual</h3>
+            <span id="display-tank-name" class="font-bold text-sm truncate max-w-[150px]">---</span>
+        </div>
+        </div>
+
+      <div class="flex gap-3 mb-5">
+        <button id="btn-ext" onclick="setMode('ext')" class="btn-mode active ext flex-1 py-3 rounded-lg font-bold text-xs flex flex-col items-center justify-center gap-1 bg-slate-800 text-slate-400">
+          <i class="fa-solid fa-cube text-lg"></i> EXTERIOR
+        </button>
+        <button id="btn-int" onclick="setMode('int')" class="btn-mode int flex-1 py-3 rounded-lg font-bold text-xs flex flex-col items-center justify-center gap-1 bg-slate-800 text-slate-400">
+          <i class="fa-solid fa-box-open text-lg"></i> INTERIOR
+        </button>
+      </div>
+
+      <div class="mb-5">
+        <div class="flex justify-between items-center mb-2 px-1">
+             <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Opciones</span>
+             <label class="flex items-center cursor-pointer gap-2">
+                <span class="text-[10px] font-bold text-blue-300">Auto-Giro 360°</span>
+                <div class="relative">
+                  <input type="checkbox" id="toggle-360" class="sr-only peer">
+                  <div class="w-8 h-4 bg-slate-600 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-500"></div>
+                </div>
+             </label>
+        </div>
+        
+        <button id="btn-paint-view" onclick="paintVisibleView()" class="btn-action w-full py-4 rounded-xl font-bold text-sm shadow-lg flex items-center justify-center gap-2 text-white">
+          <i class="fa-solid fa-camera"></i> PINTAR VISTA
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between bg-slate-800/50 p-3 rounded-lg mb-5 border border-slate-700">
+        <span class="text-xs font-bold text-slate-300 flex items-center gap-2">
+          <i class="fa-solid fa-paintbrush text-slate-400"></i> Pincel Manual
+        </span>
+        <label class="relative inline-flex items-center cursor-pointer">
+          <input type="checkbox" id="brush-toggle" class="sr-only peer" onchange="toggleBrush()">
+          <div class="w-9 h-5 bg-slate-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+        </label>
+      </div>
+      <p class="text-[9px] text-slate-400 text-center italic mb-4 mt-[-15px]" id="tool-status">Cámara libre.</p>
+
+      <div class="space-y-2 text-sm bg-slate-900/50 p-3 rounded-lg border border-slate-700 mb-2">
+        <div class="flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <div class="w-3 h-3 rounded bg-blue-600 border border-blue-400 shadow-[0_0_8px_rgba(37,99,235,0.6)]"></div>
+                <span class="text-blue-200 font-medium">Exterior</span>
+            </div>
+            <span class="font-mono font-bold text-white"><span id="lbl-ext">0.00</span> in²</span>
+        </div>
+        <div class="flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <div class="w-3 h-3 rounded bg-red-500 border border-red-400 shadow-[0_0_8px_rgba(239,68,68,0.6)]"></div>
+                <span class="text-red-200 font-medium">Interior</span>
+            </div>
+            <span class="font-mono font-bold text-white"><span id="lbl-int">0.00</span> in²</span>
+        </div>
+      </div>
+
+      <div class="bg-indigo-900/30 p-3 rounded-lg border border-indigo-500/30 mb-2 relative overflow-hidden">
+        <div id="mix-badge" class="hidden absolute top-0 right-0 bg-yellow-500 text-black text-[8px] font-bold px-2 py-0.5 rounded-bl-lg">MEZCLA</div>
+        <div class="flex justify-between items-end mb-1">
+            <span class="text-[10px] font-bold text-indigo-300 uppercase">Área Total (BD)</span>
+            <span class="font-mono font-bold text-white text-sm"><span id="lbl-area-total-in">0.00</span> in²</span>
+        </div>
+        <div class="text-right border-t border-indigo-500/30 pt-1">
+             <span class="font-mono font-bold text-indigo-200 text-lg"><span id="lbl-area-total-m">0.00</span> m²</span>
+        </div>
+      </div>
+
+      <div class="flex justify-between items-end mb-4 px-2">
+        <span class="text-[10px] font-bold text-slate-500 uppercase">Pintura Est.</span>
+        <span class="text-base font-black text-slate-400"><span id="lbl-paint-total">0.00</span> ml</span>
+      </div>
+
+      <div class="flex flex-col gap-2">
+         <div class="flex gap-2">
+            <button onclick="updateDatabase()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg transition-colors">
+                <i class="fa-solid fa-database"></i> GUARDAR
+            </button>
+            <button onclick="addNextPart()" class="bg-yellow-600 hover:bg-yellow-500 text-white font-bold py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg transition-colors" title="Agregar otra pieza para sumar áreas">
+                <i class="fa-solid fa-plus-circle text-lg"></i>
+            </button>
+         </div>
+
+         <button onclick="resetView()" class="w-full bg-slate-700/50 hover:bg-red-500/80 text-slate-300 hover:text-white font-bold py-2 rounded-xl text-[10px] uppercase tracking-wider flex items-center justify-center gap-2 transition-all border border-slate-600 hover:border-red-400 mt-2">
+            <i class="fa-solid fa-trash-can"></i> Descartar / Nuevo
+         </button>
+         
+      </div>
+
+    </div>
+  </div>
+
+
+  <script>
+    const CONFIG = { mm2_to_in2: 0.0015500031, ml_per_in2: 0.1, colors: { null: new THREE.Color(0.25, 0.25, 0.30), ext: new THREE.Color(0.20, 0.50, 1.00), int: new THREE.Color(0.90, 0.25, 0.25) } };
+    let scene, camera, renderer, controls, mesh, raycaster, mouse;
+    let paintMode = 'ext', isMouseDown = false, faceStates = [], faceAreas = [], faceNormals = [];
+    let currentTankName = "", tempGeometry = null;
+    let vertexToFaces = {};
+
+    // --- VARIABLES DE ÁREA (SEPARADAS) ---
+    let currentExtIn2 = 0; 
+    let currentIntIn2 = 0;
+    
+    let partsHistory = []; 
+    // Acumuladores para mezclas
+    let accumulatedExtIn2 = 0; 
+    let accumulatedIntIn2 = 0; 
+    
+    let lastSaveWasMix = false; 
+
+    init();
+    function init() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene(); scene.background = new THREE.Color(0x0f172a);
+      scene.add(new THREE.GridHelper(2000, 40, 0x1e293b, 0x0f172a));
+      camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 5000); camera.position.set(120, 120, 120);
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight); renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+      scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+      const fl = new THREE.DirectionalLight(0xffffff, 0.8); fl.position.set(50, 100, 50); scene.add(fl);
+      const bl = new THREE.DirectionalLight(0xffffff, 0.4); bl.position.set(-50, -50, -10); scene.add(bl);
+      controls = new THREE.OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+      raycaster = new THREE.Raycaster(); mouse = new THREE.Vector2();
+      setupDragAndDrop();
+      document.getElementById('fileInput').addEventListener('change', handleFileSelect);
+      window.addEventListener('resize', onResize);
+      const cvs = renderer.domElement;
+      cvs.addEventListener('pointerdown', onMouseDown);
+      cvs.addEventListener('pointerup', onMouseUp);
+      cvs.addEventListener('pointermove', onMouseMove);
+      animate();
+    }
+
+    function setupDragAndDrop() {
+      const dropZone = document.getElementById('drop-zone'), dropArea = document.getElementById('drop-area');
+      ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(n => dropArea.addEventListener(n, e => {e.preventDefault();e.stopPropagation();}, false));
+      ['dragenter', 'dragover'].forEach(n => dropZone.classList.add('drag-active'));
+      ['dragleave', 'drop'].forEach(n => dropZone.classList.remove('drag-active'));
+      dropArea.addEventListener('drop', e => { if(e.dataTransfer.files.length>0) processFile(e.dataTransfer.files[0]); }, false);
+    }
+    function handleFileSelect(e) { if(e.target.files.length>0) processFile(e.target.files[0]); }
+
+    function processFile(file) {
+      document.getElementById('loading-ui').classList.remove('hidden');
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        setTimeout(() => { try {
+            const buffer = evt.target.result;
+            const loader = new THREE.STLLoader();
+            let geo = loader.parse(buffer);
+            if (!geo) throw new Error("Geometría vacía");
+            finalizeLoad(geo);
+        } catch (err) { alert("Error STL: " + err); document.getElementById('loading-ui').classList.add('hidden'); } }, 50);
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function finalizeLoad(geo) {
+        tempGeometry = geo;
+        document.getElementById('loading-ui').classList.add('hidden');
+        document.getElementById('name-modal').classList.remove('hidden');
+        document.getElementById('tank-name-input').value = ""; 
+        document.getElementById('tank-name-input').focus();
+    }
+
+    function confirmTankName() {
+        const input = document.getElementById('tank-name-input');
+        if (input.value.trim() === "") { alert("Ingresa un nombre."); return; }
+        currentTankName = input.value.trim().toUpperCase();
+        document.getElementById('display-tank-name').innerText = currentTankName;
+        document.getElementById('name-modal').classList.add('hidden');
+        if(partsHistory.length === 0) { lastSaveWasMix = false; }
+        loadModelToScene(tempGeometry);
+        switchView();
+    }
+
+    function switchView() {
+      const landing = document.getElementById('landing-view'), viewer = document.getElementById('viewer-view');
+      landing.classList.add('fade-out');
+      setTimeout(() => { landing.classList.add('hidden'); viewer.classList.remove('pointer-events-none', 'opacity-0'); viewer.classList.add('fade-in'); }, 500);
+    }
+    
+    // --- FUNCIÓN PARA DESCARTAR / NUEVO ARCHIVO ---
+    function resetView() {
+       if(!confirm("¿Estás seguro de descartar la pieza actual y volver al inicio?")) return;
+
+       // 1. Limpiar 3D
+       if(mesh) {
+          scene.remove(mesh);
+          mesh.geometry.dispose();
+          mesh = null;
+       }
+       
+       // 2. Resetear contadores de la pieza actual (NO del acumulado si hay mezcla)
+       currentExtIn2 = 0;
+       currentIntIn2 = 0;
+       currentTankName = "";
+       
+       // 3. Volver a mostrar Landing
+       const landing = document.getElementById('landing-view');
+       const viewer = document.getElementById('viewer-view');
+       viewer.classList.remove('fade-in');
+       viewer.classList.add('opacity-0', 'pointer-events-none');
+       landing.classList.remove('hidden', 'fade-out');
+       
+       // 4. Limpiar input file
+       document.getElementById('fileInput').value = "";
+       
+       // 5. Si hay mezcla activa, mostrar indicador
+       if(partsHistory.length > 0) {
+          document.getElementById('mix-indicator').classList.remove('hidden');
+       }
+    }
+
+    function loadModelToScene(geo) {
+      if(mesh) { scene.remove(mesh); mesh.geometry.dispose(); }
+      geo.center(); geo.computeVertexNormals();
+      const pos = geo.attributes.position, faces = pos.count/3;
+      faceStates = new Uint8Array(faces).fill(0); faceAreas = new Float32Array(faces); faceNormals = new Float32Array(faces * 3); 
+      const colors = new Float32Array(pos.count*3);
+
+      for(let i=0; i<faces; i++) {
+        const idx=i*3, c=CONFIG.colors.null;
+        colors[idx]=c.r;colors[idx+1]=c.g;colors[idx+2]=c.b;colors[idx+3]=c.r;colors[idx+4]=c.g;colors[idx+5]=c.b;colors[idx+6]=c.r;colors[idx+7]=c.g;colors[idx+8]=c.b;
+        
+        const vA = new THREE.Vector3().fromBufferAttribute(pos, idx);
+        const vB = new THREE.Vector3().fromBufferAttribute(pos, idx+1);
+        const vC = new THREE.Vector3().fromBufferAttribute(pos, idx+2);
+        
+        const ab = new THREE.Vector3().subVectors(vB, vA);
+        const ac = new THREE.Vector3().subVectors(vC, vA);
+        const cr = new THREE.Vector3().crossVectors(ab, ac);
+        
+        faceAreas[i] = (cr.length()*0.5)*CONFIG.mm2_to_in2;
+        cr.normalize();
+        faceNormals[i*3] = cr.x; faceNormals[i*3+1] = cr.y; faceNormals[i*3+2] = cr.z;
+      }
+      
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      mesh = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 30, specular: 0x222222 }));
+      mesh.rotation.x = -Math.PI/2; scene.add(mesh);
+      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: 0x000000, opacity: 0.1, transparent: true })));
+      
+      buildAdjacencyGraph(geo);
+      updateStats();
+    }
+
+    function addNextPart() {
+        if (!mesh) return;
+        
+        // Guardamos en historial
+        partsHistory.push({ name: currentTankName, ext: currentExtIn2, int: currentIntIn2 });
+        
+        // Acumulamos por separado
+        accumulatedExtIn2 += currentExtIn2;
+        accumulatedIntIn2 += currentIntIn2;
+        
+        lastSaveWasMix = true;
+
+        scene.remove(mesh);
+        if(mesh.geometry) mesh.geometry.dispose();
+        mesh = null;
+        
+        // Reseteamos valores actuales
+        currentExtIn2 = 0;
+        currentIntIn2 = 0;
+        
+        const landing = document.getElementById('landing-view');
+        const viewer = document.getElementById('viewer-view');
+        viewer.classList.remove('fade-in');
+        viewer.classList.add('opacity-0', 'pointer-events-none');
+        landing.classList.remove('hidden', 'fade-out');
+        
+        document.getElementById('mix-indicator').classList.remove('hidden');
+        document.getElementById('mix-count').innerText = partsHistory.length;
+        document.getElementById('fileInput').value = ""; 
+    }
+
+    function buildAdjacencyGraph(geo) {
+        const pos = geo.attributes.position;
+        vertexToFaces = {}; 
+        for(let i=0; i<pos.count; i++) {
+            const x = Math.round(pos.getX(i)*100)/100; 
+            const y = Math.round(pos.getY(i)*100)/100;
+            const z = Math.round(pos.getZ(i)*100)/100;
+            const key = `${x},${y},${z}`;
+            if(!vertexToFaces[key]) vertexToFaces[key] = [];
+            vertexToFaces[key].push(Math.floor(i/3));
+        }
+    }
+
+    function toggleBrush() {
+        const manualCheck = document.getElementById('brush-toggle');
+        const status = document.getElementById('tool-status');
+        
+        if (manualCheck.checked) {
+            controls.enabled = false; 
+            status.innerText = "Cámara congelada. Arrastra para pintar superficies.";
+            status.classList.add("text-emerald-400");
+        } else {
+            controls.enabled = true; 
+            status.innerText = "Cámara libre.";
+            status.classList.remove("text-emerald-400");
+        }
+    }
+
+    function onMouseDown(e) {
+        isMouseDown = true;
+        if (document.getElementById('brush-toggle').checked && mesh) { 
+              performSmartPaintInteraction(e);
+        }
+    }
+    
+    function onMouseUp() { isMouseDown = false; }
+
+    function onMouseMove(e) {
+      if(!isMouseDown || !document.getElementById('brush-toggle').checked || !mesh) return;
+      performSmartPaintInteraction(e);
+    }
+
+    function performSmartPaintInteraction(e) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((e.clientX-rect.left)/rect.width)*2-1; 
+        mouse.y = -((e.clientY-rect.top)/rect.height)*2+1;
+        raycaster.setFromCamera(mouse, camera);
+        const hits = raycaster.intersectObject(mesh);
+        
+        if(hits.length > 0) {
+            performSmartFloodFill(hits[0].faceIndex);
+        }
+    }
+
+    function performSmartFloodFill(startFace) {
+        const targetState = paintMode === 'ext' ? 1 : 2;
+        if (faceStates[startFace] === targetState) return;
+
+        const nx = faceNormals[startFace*3], ny = faceNormals[startFace*3+1], nz = faceNormals[startFace*3+2];
+        const queue = [startFace];
+        const visited = new Set([startFace]);
+        const toPaint = new Set([startFace]);
+        const pos = mesh.geometry.attributes.position;
+        const dotThreshold = 0.98; 
+        let iterations = 0;
+        const maxIter = 5000; 
+
+        while(queue.length > 0 && iterations < maxIter) {
+            const currentFace = queue.shift();
+            iterations++;
+            const vertices = [currentFace*3, currentFace*3+1, currentFace*3+2];
+            for (let vIdx of vertices) {
+                const x = Math.round(pos.getX(vIdx)*100)/100;
+                const y = Math.round(pos.getY(vIdx)*100)/100;
+                const z = Math.round(pos.getZ(vIdx)*100)/100;
+                const key = `${x},${y},${z}`;
+                const neighbors = vertexToFaces[key] || [];
+                for (let neighbor of neighbors) {
+                    if (!visited.has(neighbor)) {
+                        const nnx = faceNormals[neighbor*3], nny = faceNormals[neighbor*3+1], nnz = faceNormals[neighbor*3+2];
+                        const dot = nx*nnx + ny*nny + nz*nnz;
+                        if (dot > dotThreshold) {
+                            visited.add(neighbor); toPaint.add(neighbor); queue.push(neighbor);
+                        }
+                    }
+                }
+            }
+        }
+        applyPaintBatch(toPaint, targetState);
+    }
+
+    async function paintVisibleView() {
+      if(!mesh) return;
+      const is360 = document.getElementById('toggle-360').checked;
+      const btn = document.getElementById('btn-paint-view');
+      const originalText = btn.innerHTML;
+      btn.disabled = true;
+      document.body.style.cursor = 'wait';
+
+      const facesToUpdate = new Set();
+      const targetState = paintMode === 'ext' ? 1 : 2;
+
+      const performRaycast = () => {
+          const ray = new THREE.Raycaster(); ray.firstHitOnly = true;
+          const step = 10; 
+          const w = window.innerWidth, h = window.innerHeight;
+          for(let x=0; x<w; x+=step) {
+            for(let y=0; y<h; y+=step) {
+              mouse.x = (x/w)*2-1; mouse.y = -(y/h)*2+1;
+              ray.setFromCamera(mouse, camera);
+              const hits = ray.intersectObject(mesh);
+              if(hits.length>0) facesToUpdate.add(hits[0].faceIndex);
+            }
+          }
+      };
+
+      if (is360) {
+          const steps = 18; 
+          const angleStep = (Math.PI * 2) / steps;
+          const axis = new THREE.Vector3(0, 1, 0); 
+
+          for(let i=0; i<steps; i++) {
+             btn.innerHTML = `<i class="fa-solid fa-sync fa-spin"></i> GIRO ${i+1}/${steps}...`;
+             performRaycast();
+             applyPaintBatch(facesToUpdate, targetState);
+             mesh.geometry.attributes.color.needsUpdate = true;
+             renderer.render(scene, camera);
+             await new Promise(r => setTimeout(r, 50));
+             mesh.rotateOnWorldAxis(axis, angleStep);
+             mesh.updateMatrixWorld(true);
+             renderer.render(scene, camera);
+             await new Promise(r => setTimeout(r, 50));
+          }
+      } else {
+          btn.innerHTML = 'PINTANDO...';
+          await new Promise(r => setTimeout(r, 20));
+          performRaycast();
+          applyPaintBatch(facesToUpdate, targetState);
+          renderer.render(scene, camera);
+      }
+      
+      btn.innerHTML = originalText;
+      btn.disabled = false;
+      document.body.style.cursor = 'default';
+      updateStats();
+    }
+
+    function applyPaintBatch(indices, state) {
+      const colAttr = mesh.geometry.attributes.color;
+      const color = state === 1 ? CONFIG.colors.ext : CONFIG.colors.int;
+      let dirty = false;
+      indices.forEach(idx => {
+        if(faceStates[idx] !== state) {
+          faceStates[idx] = state;
+          const i = idx * 3;
+          colAttr.setXYZ(i, color.r, color.g, color.b); colAttr.setXYZ(i+1, color.r, color.g, color.b); colAttr.setXYZ(i+2, color.r, color.g, color.b);
+          dirty = true;
+        }
+      });
+      if(dirty) { colAttr.needsUpdate = true; updateStats(); }
+    }
+
+    function setMode(m) {
+      paintMode = m;
+      document.getElementById('btn-ext').className = m==='ext'?'btn-mode active ext flex-1 py-3 rounded-lg font-bold text-xs flex flex-col items-center justify-center gap-1 bg-slate-800 text-slate-400':'btn-mode flex-1 py-3 rounded-lg font-bold text-xs flex flex-col items-center justify-center gap-1 bg-slate-800 text-slate-400';
+      document.getElementById('btn-int').className = m==='int'?'btn-mode active int flex-1 py-3 rounded-lg font-bold text-xs flex flex-col items-center justify-center gap-1 bg-slate-800 text-slate-400':'btn-mode flex-1 py-3 rounded-lg font-bold text-xs flex flex-col items-center justify-center gap-1 bg-slate-800 text-slate-400';
+    }
+
+    function updateStats() {
+      let e=0, i=0, n=0;
+      for(let f=0; f<faceStates.length; f++) {
+        if(faceStates[f]===1) e+=faceAreas[f]; else if(faceStates[f]===2) i+=faceAreas[f]; else n+=faceAreas[f];
+      }
+      
+      // GUARDAMOS EN VARIABLES GLOBALES SEPARADAS
+      currentExtIn2 = e;
+      currentIntIn2 = i;
+      
+      const currentTotal = e + i;
+      const grandTotalExt = accumulatedExtIn2 + currentExtIn2;
+      const grandTotalInt = accumulatedIntIn2 + currentIntIn2;
+      
+      const grandTotalIn2 = grandTotalExt + grandTotalInt; 
+      const grandTotalM2 = grandTotalIn2 / 1550.0031;
+
+      const fmt = num => num.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+      
+      document.getElementById('lbl-ext').innerText = fmt(e);
+      document.getElementById('lbl-int').innerText = fmt(i);
+      document.getElementById('lbl-area-total-in').innerText = fmt(grandTotalIn2);
+      document.getElementById('lbl-area-total-m').innerText = fmt(grandTotalM2);
+      document.getElementById('lbl-paint-total').innerText = fmt(grandTotalIn2 * CONFIG.ml_per_in2);
+      
+      if(partsHistory.length > 0) { document.getElementById('mix-badge').classList.remove('hidden'); }
+    }
+
+    function updateDatabase() {
+        if(!currentTankName) { alert("Error: No hay nombre de pieza."); return; }
+        
+        let finalName = currentTankName;
+        let esMezcla = false;
+        
+        if (partsHistory.length > 0) {
+            esMezcla = true;
+            let prevNames = partsHistory.map(p => p.name).join(" + ");
+            finalName = prevNames + " + " + currentTankName;
+        }
+
+        // Calculamos los totales finales separados para enviarlos
+        const totalExt = accumulatedExtIn2 + currentExtIn2;
+        const totalInt = accumulatedIntIn2 + currentIntIn2;
+        
+        const btn = event.currentTarget; const orgTxt = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> GUARDANDO...'; btn.disabled = true;
+        
+        google.script.run
+            .withSuccessHandler(function(res) { 
+                alert(res); 
+                btn.innerHTML = orgTxt; 
+                btn.disabled = false; 
+                if(esMezcla) {
+                    lastSaveWasMix = true; 
+                    partsHistory = [];
+                    accumulatedExtIn2 = 0; // Reset
+                    accumulatedIntIn2 = 0; // Reset
+                    document.getElementById('mix-indicator').classList.add('hidden');
+                    document.getElementById('mix-badge').classList.add('hidden');
+                } else {
+                    lastSaveWasMix = false;
+                }
+            })
+            .withFailureHandler(function(err) { alert("Error: " + err); btn.innerHTML = orgTxt; btn.disabled = false; })
+            // Llamamos al backend con los dos parámetros separados
+            .actualizarBaseDeDatos(finalName, totalExt, totalInt, esMezcla);
+    }
+
+    function onResize() { camera.aspect = window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }
+    function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); }
+  </script>
+</body>
+</html>
